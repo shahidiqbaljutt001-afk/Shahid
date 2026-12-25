@@ -1,0 +1,13 @@
+node_modules/
+functions/lib/
+build/
+dist/
+android-native/app/src/main/assets/public/
+data/
+.aistudio/
+public/assets/aistudio/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example

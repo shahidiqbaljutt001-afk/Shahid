@@ -1,0 +1,179 @@
+name: Build Native Android APK & AAB
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'App Version Name (e.g. 1.0.0)'
+        required: false
+        default: '1.0.0'
+      version_code:
+        description: 'App Version Code (integer, increment for Play Store updates)'
+        required: false
+        default: '1'
+      backend_url:
+        description: 'Optional HTTPS backend URL for legacy features'
+        required: false
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - 'android-native/**'
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'firebase-applet-config.json'
+      - 'vite.config.ts'
+      - '.github/workflows/build-native-android-apk.yml'
+  pull_request:
+    branches:
+      - main
+      - master
+    paths:
+      - 'android-native/**'
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'firebase-applet-config.json'
+      - 'vite.config.ts'
+      - '.github/workflows/build-native-android-apk.yml'
+
+jobs:
+  build-native-android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-native
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install web dependencies and build production app
+        working-directory: .
+        run: npm install && npm run build
+
+      - name: Copy built web app into Android assets
+        working-directory: .
+        shell: bash
+        run: |
+          rm -rf android-native/app/src/main/assets/public
+          mkdir -p android-native/app/src/main/assets/public
+          cp -R dist/. android-native/app/src/main/assets/public/
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK (API 35)
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Decode Optional Firebase google-services.json
+        shell: bash
+        env:
+          FB_JSON_B64: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$FB_JSON_B64" ]; then
+            echo "$FB_JSON_B64" | base64 --decode > app/google-services.json
+            echo "Decoded app/google-services.json from secret."
+          else
+            echo "No FIREBASE_GOOGLE_SERVICES_JSON_BASE64 secret set; using built-in FirebaseOptions."
+          fi
+
+      - name: Prepare Release Signing Keystore
+        shell: bash
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          RAW_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RAW_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          RAW_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          KEY_ALIAS="${RAW_ALIAS:-royaljutt}"
+          STORE_PASS="${RAW_STORE_PASS:-RoyalJutt2026!}"
+          KEY_PASS="${RAW_KEY_PASS:-RoyalJutt2026!}"
+
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 --decode > release.jks
+            echo "Using repository secret ANDROID_KEYSTORE_BASE64."
+          else
+            rm -f release.jks
+            keytool -genkeypair -v \
+              -keystore release.jks \
+              -storetype PKCS12 \
+              -alias "$KEY_ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$STORE_PASS" \
+              -keypass "$KEY_PASS" \
+              -dname "CN=ROYAL JUTT, OU=Mobile, O=ROYAL JUTT, L=Lahore, S=Punjab, C=PK"
+            echo "Generated fresh PKCS12 release keystore for signing."
+          fi
+
+          SHA256=$(keytool -list -v -keystore release.jks -alias "$KEY_ALIAS" -storepass "$STORE_PASS" 2>/dev/null | awk -F'SHA256: ' '/SHA256:/{print $2; exit}' || true)
+          echo "### ROYAL JUTT Android Signing Fingerprint" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Package:** \`com.royaljutt.app\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **SHA-256:** \`${SHA256:-unavailable}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "ANDROID_KEYSTORE_PATH=$(pwd)/release.jks" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASS=$STORE_PASS" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
+
+      - name: Run Unit Tests & Build Signed Release APK + Play Store AAB
+        shell: bash
+        env:
+          ANDROID_VERSION_NAME: ${{ inputs.version_name || '1.0.0' }}
+          ANDROID_VERSION_CODE: ${{ inputs.version_code || '1' }}
+          ANDROID_BACKEND_BASE_URL: ${{ inputs.backend_url || '' }}
+        run: |
+          gradle --version
+          gradle testReleaseUnitTest assembleRelease bundleRelease --no-daemon --stacktrace
+
+      - name: Package Build Outputs
+        shell: bash
+        run: |
+          mkdir -p ../dist-android
+          APK_FILE=$(find app/build/outputs/apk/release -name "*.apk" | head -n1)
+          AAB_FILE=$(find app/build/outputs/bundle/release -name "*.aab" | head -n1)
+          if [ -z "$APK_FILE" ] || [ -z "$AAB_FILE" ]; then
+            echo "Missing expected APK or AAB output!"
+            ls -la app/build/outputs/apk/release || true
+            ls -la app/build/outputs/bundle/release || true
+            exit 1
+          fi
+          cp "$APK_FILE" ../dist-android/ROYAL-JUTT-release-signed.apk
+          cp "$AAB_FILE" ../dist-android/ROYAL-JUTT-playstore.aab
+          ls -lh ../dist-android/
+
+      - name: Upload Signed APK Artifact (Install on Vivo Phone)
+        uses: actions/upload-artifact@v4
+        with:
+          name: royal-jutt-native-signed-apk
+          path: dist-android/ROYAL-JUTT-release-signed.apk
+          retention-days: 30
+
+      - name: Upload Play Store AAB Artifact (Future Publishing)
+        uses: actions/upload-artifact@v4
+        with:
+          name: royal-jutt-native-playstore-aab
+          path: dist-android/ROYAL-JUTT-playstore.aab
+          retention-days: 30

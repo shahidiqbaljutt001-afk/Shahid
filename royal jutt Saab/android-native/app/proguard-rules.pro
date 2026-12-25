@@ -1,0 +1,4 @@
+-keepattributes *Annotation*
+-keepclassmembers class com.royaljutt.app.data.model.** { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**

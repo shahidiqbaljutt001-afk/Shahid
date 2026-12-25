@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.RoyalJutt" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/royal_obsidian</item>
+        <item name="android:statusBarColor">@color/royal_obsidian</item>
+        <item name="android:navigationBarColor">@color/royal_obsidian</item>
+    </style>
+</resources>

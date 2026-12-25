@@ -1,0 +1,10 @@
+{
+  "name": "Remix ROYAL JUTT",
+  "description": "Luxury real-time voice lounges, synchronized music rooms, online multiplayer games, virtual coins, gifts, and royal rankings.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

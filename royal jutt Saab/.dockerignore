@@ -1,0 +1,12 @@
+.dockerignore
+.gcloudignore
+.git
+.gitignore
+node_modules/
+.aistudio/
+data/
+public/assets/aistudio/
+coverage/
+*.log
+.env*
+!.env.example

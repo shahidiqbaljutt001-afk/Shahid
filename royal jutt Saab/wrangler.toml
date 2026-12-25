@@ -1,0 +1,34 @@
+#:schema node_modules/wrangler/config-schema.json
+name = "royal-jutt"
+compatibility_date = "2025-03-01"
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = "dist"
+
+# ============================================================================
+# Cloudflare D1 Database Binding
+# Replace `database_id` with your D1 ID from: npx wrangler d1 create royal-jutt-db
+# Or bind DB inside Cloudflare Pages Dashboard -> Settings -> Functions -> D1 bindings
+# ============================================================================
+[[d1_databases]]
+binding = "DB"
+database_name = "royal-jutt-db"
+database_id = "ee2bd57c-f291-47df-b2d3-69d2f8964b31"
+
+# ============================================================================
+# Cloudflare R2 Storage Bucket Bindings
+# 1) royal-jutt-rooms -> Room covers, backgrounds, galleries, avatars, frames, DM media, moments, banners
+# 2) royal-jutt-gifts -> Gift animations (MP4/WebM/GIF/images) & thumbnails
+# ============================================================================
+[[r2_buckets]]
+binding = "ROOMS_BUCKET"
+bucket_name = "royal-jutt-rooms"
+
+[[r2_buckets]]
+binding = "GIFTS_BUCKET"
+bucket_name = "royal-jutt-gifts"
+
+[vars]
+R2_ROOMS_BUCKET = "royal-jutt-rooms"
+R2_GIFTS_BUCKET = "royal-jutt-gifts"
+PAYPAL_ENVIRONMENT = "live"
+OWNER_EMAIL = "saabj7791@gmail.com"
